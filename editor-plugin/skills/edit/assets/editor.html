@@ -144,6 +144,9 @@ main { overflow-y: auto; min-height: 0; }
 .doc table { border-collapse: collapse; font-size: 0.93rem; margin: 0.6em 0; display: block; overflow-x: auto; }
 .doc th, .doc td { border-bottom: 1px solid var(--border); padding: 5px 12px 5px 0; text-align: left; vertical-align: top; }
 .doc blockquote { margin: 0.6em 0; padding-left: 14px; border-left: 3px solid var(--border); color: var(--muted); }
+.doc details.fold { margin: 0.6em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(--border); }
+.doc details.fold > summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.doc details.fold[open] > summary { margin-bottom: 0.3em; }
 .doc .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 .doc a.wl { text-decoration: none; border-bottom: 1px dashed currentColor; cursor: pointer; }
 .doc a.wl.missing { color: var(--bad); }
@@ -298,6 +301,34 @@ function fnv(s) {
 }
 const rid = () => Math.random().toString(36).slice(2, 7);
 const shortDate = (iso) => { try { return new Date(iso).toLocaleDateString("hr-HR"); } catch { return iso; } };
+
+/* ---------------- folds ---------------- */
+// Port of the fold extension in library/scripts/build.mjs (spec: bundles.md,
+// "Folds"): a blockquote whose first line is `[!kind]-` or `[!kind]+` plus a
+// title renders as <details>, closed or open. Registered before anything
+// lexes, because splitText uses the same tokenizer: a fold is then one block,
+// edited and commented on as a whole, and never split at a blank quoted line.
+const FOLD = /^> ?\[!([a-z][a-z0-9-]*)\]([+-])[ \t]*([^\n]*)(?:\n|$)((?:>[^\n]*(?:\n|$))*)/;
+marked.use({
+  extensions: [{
+    name: "fold",
+    level: "block",
+    start(src) { const m = /^> ?\[![a-z][a-z0-9-]*\][+-]/m.exec(src); return m ? m.index : undefined; },
+    tokenizer(src) {
+      const m = FOLD.exec(src);
+      if (!m) return undefined;
+      const [raw, kind, sign, title, quoted] = m;
+      return {
+        type: "fold", raw, kind, open: sign === "+",
+        titleTokens: this.lexer.inlineTokens(title.trim() || kind[0].toUpperCase() + kind.slice(1)),
+        tokens: this.lexer.blockTokens(quoted.replace(/^> ?/gm, ""), []),
+      };
+    },
+    renderer(token) {
+      return `<details class="fold fold-${token.kind}"${token.open ? " open" : ""}><summary>${this.parser.parseInline(token.titleTokens)}</summary>\n${this.parser.parse(token.tokens)}</details>\n`;
+    },
+  }],
+});
 
 /* ---------------- splitting files into blocks (lossless) ---------------- */
 function splitText(path, text) {
@@ -578,7 +609,7 @@ function blockView(path, b, i, ob) {
       S.undo.has(b.id) ? "uređeno iz komentara" : "tekst je predložio model — pri slanju se označava kao ai-assisted",
       S.undo.has(b.id) ? el("button", { type: "button", onclick: () => undoQuick(path, b.id) }, "Poništi") : null));
   }
-  node.addEventListener("dblclick", (e) => { if (!e.target.closest(".tools,a")) startEdit(b.id); });
+  node.addEventListener("dblclick", (e) => { if (!e.target.closest(".tools,a,summary")) startEdit(b.id); });
   node.querySelectorAll("a.wl").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); const k = "tree/" + a.dataset.tree; if (S.items.has(k)) openItem(k); else toast("Stablo " + a.dataset.tree + " ne postoji u ovoj snimci."); }));
   return node;
 }
@@ -592,7 +623,9 @@ function blockEditor(path, b) {
   let t = 0;
   const update = () => {
     autoGrow(ta);
-    if (isMd) { preview.innerHTML = '<div class="preview-lbl">Pregled</div>' + renderMd(ta.value); }
+    // The preview is for checking what was typed, so a fold shows its body
+    // there even when the reader will find it closed.
+    if (isMd) { preview.innerHTML = '<div class="preview-lbl">Pregled</div>' + renderMd(ta.value); preview.querySelectorAll("details.fold").forEach((d) => { d.open = true; }); }
     const probs = isMd || b.fm ? mathIssues(ta.value) : [];
     if (path.endsWith(".json")) { try { JSON.parse(ta.value); } catch (e) { probs.push("JSON: " + e.message); } }
     issues.classList.toggle("hidden", !probs.length);

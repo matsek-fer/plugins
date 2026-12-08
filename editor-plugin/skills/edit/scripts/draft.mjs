@@ -39,6 +39,21 @@ function loadMarked() {
 }
 const { marked } = loadMarked();
 
+// The editor page registers a fold tokenizer (assets/editor.html, "folds")
+// before it splits anything, so a quoted block that opens with `[!kind]-` or
+// `[!kind]+` is one block and ends at the first unquoted line. Block ids are
+// positions, so this script must split at the same places: stock marked would
+// pull a following unquoted line into the quote and shift every id after it.
+const FOLD = /^> ?\[!([a-z][a-z0-9-]*)\]([+-])[ \t]*([^\n]*)(?:\n|$)((?:>[^\n]*(?:\n|$))*)/;
+marked.use({
+  extensions: [{
+    name: "fold",
+    level: "block",
+    start(src) { const m = /^> ?\[![a-z][a-z0-9-]*\][+-]/m.exec(src); return m ? m.index : undefined; },
+    tokenizer(src) { const m = FOLD.exec(src); return m ? { type: "fold", raw: m[0] } : undefined; },
+  }],
+});
+
 export function fnv(s) {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
