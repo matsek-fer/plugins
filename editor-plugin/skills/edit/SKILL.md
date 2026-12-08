@@ -221,7 +221,10 @@ a question, a discussion, or a change bigger than one block.
    editor picks it up live. Blocks you wrote are marked `ai: true`, so
    the provenance step in flow B sees them. Keep the file's language,
    notation and wikilinks. All math must pass KaTeX. Never invent
-   references.
+   references. A fold (a quoted block that opens with `> [!kind]- Title`,
+   spec `bundles.md`, "Folds") is one block: keep its marker line, start
+   every line of it with `>`, a bare `>` for a blank one, and keep a
+   display formula inside it on a single line.
 4. Reply in the thread with what changed and where. The member reviews it
    in the editor, where "Izvorno" on a block reverts it.
 
